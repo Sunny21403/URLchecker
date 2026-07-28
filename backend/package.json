@@ -1,0 +1,20 @@
+{
+  "name": "securescope-backend",
+  "version": "1.0.0",
+  "description": "Backend API for SecureScope URL analysis and Claude-powered security assistance.",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "dev": "nodemon server.js",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.70.0",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.10"
+  }
+}

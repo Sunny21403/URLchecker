@@ -7,21 +7,19 @@ const props = defineProps({
     required: true,
   },
 })
-
 const normalizedScore = computed(() => {
   return Math.min(100, Math.max(0, props.score))
 })
-
 const scoreColor = computed(() => {
   if (normalizedScore.value < 40) {
     return '#ef4444'
   }
 
-  if (normalizedScore.value < 70) {
+  if (normalizedScore.value < 60) {
     return '#f97316'
   }
 
-  if (normalizedScore.value < 85) {
+  if (normalizedScore.value < 75) {
     return '#eab308'
   }
 
@@ -30,18 +28,22 @@ const scoreColor = computed(() => {
 
 const scoreLabel = computed(() => {
   if (normalizedScore.value < 40) {
-    return 'Poor'
+    return 'High Risk'
   }
 
-  if (normalizedScore.value < 70) {
+  if (normalizedScore.value < 60) {
     return 'Needs Improvement'
   }
 
-  if (normalizedScore.value < 85) {
+  if (normalizedScore.value < 75) {
     return 'Moderate'
   }
 
-  return 'Strong'
+  if (normalizedScore.value < 90) {
+    return 'Good'
+  }
+
+  return 'Excellent'
 })
 
 const circleStyle = computed(() => ({

@@ -5,11 +5,13 @@ import UrlScanner from '../components/UrlScanner.vue'
 import SecurityScore from '../components/SecurityScore.vue'
 import StatisticsCards from '../components/StatisticsCards.vue'
 import AiSummary from '../components/AiSummary.vue'
+import ChatAssistant from '../components/ChatAssistant.vue'
 
 const scanResult = ref(null)
 const scanning = ref(false)
 
 async function handleScan(url) {
+  scanResult.value = null
   scanning.value = true
 
   try {
@@ -39,23 +41,35 @@ async function handleScan(url) {
   <main class="dashboard">
     <DashboardHeader />
 
-    <UrlScanner
-      :scanning="scanning"
-      @scan="handleScan"
-    />
+    <div class="dashboard-layout">
+      <div class="results-column">
+        <UrlScanner
+          :scanning="scanning"
+          @scan="handleScan"
+        />
 
-    <p v-if="scanning" class="status-message">
-      Scanning website...
-    </p>
+        <template v-if="scanResult">
+          <SecurityScore :score="scanResult.score" />
 
-    <section v-if="scanResult" class="results">
-      <SecurityScore :score="scanResult.score" />
+          <StatisticsCards :summary="scanResult.summary" />
 
-      
-    <StatisticsCards :summary="scanResult.summary" />
+          <AiSummary
+            :score="scanResult.score"
+            :summary="scanResult.summary"
+            :findings="scanResult.findings"
+          />
 
-    <AiSummary :summary="scanResult.aiSummary" />
-    </section>
+          <FindingsList :findings="scanResult.findings" />
+        </template>
+      </div>
+
+      <aside class="chat-column">
+  <ChatAssistant
+    :scan-result="scanResult"
+    :scanning="scanning"
+  />
+</aside>
+    </div>
   </main>
 </template>
 
@@ -75,5 +89,36 @@ async function handleScan(url) {
   display: grid;
   gap: 24px;
   margin-top: 32px;
+}
+
+.dashboard-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  align-items: start;
+  gap: 24px;
+}
+
+.results-column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.chat-column {
+  position: sticky;
+  top: 24px;
+  height: calc(100vh - 48px);
+}
+
+@media (max-width: 1050px) {
+  .dashboard-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .chat-column {
+    position: static;
+    height: auto;
+  }
 }
 </style>

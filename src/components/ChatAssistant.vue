@@ -15,6 +15,7 @@ const props = defineProps({
 
 const question = ref('')
 const messages = ref([])
+const assistantLoading = ref(false)
 
 const scoreLabel = computed(() => {
   const score = props.scanResult?.score ?? 0
@@ -83,6 +84,7 @@ watch(
   (isScanning) => {
     if (isScanning) {
       messages.value = []
+      question.value = ''
     }
   }
 )
@@ -105,92 +107,77 @@ function addSuggestedQuestion(suggestion) {
   question.value = suggestion
 }
 
-function buildMockAnswer(userQuestion) {
-  const normalizedQuestion = userQuestion.toLowerCase()
-  const result = props.scanResult
-
-  if (!result) {
-    return 'Run a website scan first so I can answer questions about its security results.'
-  }
-
-  if (
-    normalizedQuestion.includes('why') &&
-    normalizedQuestion.includes('score')
-  ) {
-    if (!failedFindings.value.length) {
-      return `The website received ${result.score}% because all checks performed by SecureScope passed successfully.`
+async function askAssistant(userQuestion, interaction) {
+  const response = await fetch(
+    'http://localhost:5001/api/assistant/chat',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+      question: userQuestion,
+      scanResult: props.scanResult,
+      interaction: {
+    messages: interaction,
+  },
+}),
     }
-
-    const issueNames = failedFindings.value
-      .slice(0, 3)
-      .map((finding) => finding.title)
-      .join(', ')
-
-    return `The website received ${result.score}% because it passed ${result.summary?.passed ?? 0} checks, but SecureScope identified ${failedFindings.value.length} issue${failedFindings.value.length === 1 ? '' : 's'}. The main deductions came from: ${issueNames}.`
-  }
-
-  if (
-    normalizedQuestion.includes('first') ||
-    normalizedQuestion.includes('priority')
-  ) {
-    const finding = highestPriorityFinding.value
-
-    if (!finding) {
-      return 'No failed security checks were identified, so there is no urgent issue to prioritize from this scan.'
-    }
-
-    return `${finding.title} should be addressed first because it has a ${finding.severity} severity rating. ${finding.description || ''} ${finding.recommendation ? `Recommended action: ${finding.recommendation}` : ''}`
-  }
-
-  if (
-    normalizedQuestion.includes('improve') ||
-    normalizedQuestion.includes('increase')
-  ) {
-    if (!failedFindings.value.length) {
-      return 'The scanner did not identify any failed checks. Additional improvement would require deeper testing beyond this passive assessment.'
-    }
-
-    const recommendations = failedFindings.value
-      .slice(0, 3)
-      .map(
-        (finding) =>
-          finding.recommendation ||
-          `Review and resolve the ${finding.title} finding.`
-      )
-      .join(' ')
-
-    return `The website can improve its score by addressing the failed checks, starting with the highest-severity finding. ${recommendations}`
-  }
-
-  const matchedFinding = failedFindings.value.find((finding) =>
-    normalizedQuestion.includes(finding.title?.toLowerCase())
   )
 
-  if (matchedFinding) {
-    return `${matchedFinding.title} is rated as ${matchedFinding.severity}. ${matchedFinding.description || 'This security control was not detected during the scan.'} ${matchedFinding.recommendation ? `Recommended action: ${matchedFinding.recommendation}` : ''}`
+  const data = await response.json().catch(() => null)
+
+  if (!response.ok) {
+    throw new Error(
+      data?.message || `Assistant request failed with status ${response.status}`
+    )
   }
 
-  return 'This is currently a demonstration response. The future AI integration will use the full scan results to provide a more detailed answer. Try asking why the score was given, which issue should be fixed first, or how the score can be improved.'
+  return data
 }
 
-function submitQuestion() {
+async function submitQuestion() {
   const trimmedQuestion = question.value.trim()
 
-  if (!trimmedQuestion || !props.scanResult || props.scanning) {
+  if (
+    !trimmedQuestion ||
+    !props.scanResult ||
+    props.scanning ||
+    assistantLoading.value
+  ) {
     return
   }
+
+  const previousMessages = [...messages.value]
 
   messages.value.push({
     role: 'user',
     text: trimmedQuestion,
   })
 
-  messages.value.push({
-    role: 'assistant',
-    text: buildMockAnswer(trimmedQuestion),
-  })
-
   question.value = ''
+  assistantLoading.value = true
+
+  try {
+    const result = await askAssistant(trimmedQuestion, previousMessages)
+
+    messages.value.push({
+      role: 'assistant',
+      text: result.answer,
+    })
+  } catch (error) {
+    console.error('AI assistant error:', error)
+
+    messages.value.push({
+      role: 'assistant',
+      text:
+        error instanceof Error
+          ? `Sorry, I couldn't reach the AI assistant. ${error.message}`
+          : "Sorry, I couldn't reach the AI assistant.",
+    })
+  } finally {
+    assistantLoading.value = false
+  }
 }
 </script>
 
@@ -203,8 +190,14 @@ function submitQuestion() {
       </div>
 
       <span class="status">
-        {{ scanResult ? 'Demo mode' : 'Waiting' }}
-      </span>
+  {{
+    assistantLoading
+      ? 'Thinking'
+      : scanResult
+        ? 'AI Ready'
+        : 'Waiting'
+  }}
+</span>
     </header>
 
     <div class="chat-body">
@@ -272,15 +265,20 @@ function submitQuestion() {
         v-model="question"
         rows="2"
         placeholder="Ask a question about the results..."
-        :disabled="!scanResult || scanning"
+        :disabled="!scanResult || scanning || assistantLoading"
       />
 
       <button
-        type="submit"
-        :disabled="!scanResult || scanning || !question.trim()"
-      >
-        Send
-      </button>
+  type="submit"
+  :disabled="
+    !scanResult ||
+    scanning ||
+    assistantLoading ||
+    !question.trim()
+  "
+>
+  {{ assistantLoading ? 'Thinking...' : 'Send' }}
+</button>
     </form>
   </section>
 </template>
